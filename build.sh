@@ -2,11 +2,11 @@
 # Build pure-JS @xterm/xterm, @xterm/addon-fit, @xterm/addon-web-links from
 # upstream xterm.js TypeScript source via per-file esbuild.
 #
-# Prerequisites on PATH: git, esbuild.
+# Prerequisites on PATH: git, esbuild, node.
 #
-# Output is written to dist/ and mirrors the upstream directory layout so
-# `src/browser/public/Terminal.js` corresponds to the upstream .ts file at the
-# same path. Non-TS assets (xterm.css, typings .d.ts) are copied verbatim.
+# Output mirrors upstream's src/ tree at the repo root.  Addons drop their
+# inner /src/ so consumer-facing paths read as addons/<name>/<File>.js.
+# Non-TS assets (css, typings) are copied verbatim.
 
 set -eu
 
@@ -14,7 +14,7 @@ REPO="https://github.com/xtermjs/xterm.js.git"
 PIN=$(cat upstream-pin)
 
 UPSTREAM="_upstream"
-OUT="dist"
+REPO_ROOT=$(pwd)
 
 if [ ! -d "$UPSTREAM/.git" ]; then
 	mkdir -p "$UPSTREAM"
@@ -26,30 +26,19 @@ else
 	fi
 fi
 
-rm -rf "$OUT"
-mkdir -p "$OUT"
+# Clean only build outputs, not the repo's own files.
+rm -rf src addons css typings
 
-# Enumerate every .ts under src/ and addons/{addon-fit,addon-web-links}/src/,
-# excluding tests. Relative paths so the outdir mirrors the tree under $UPSTREAM.
-FILES=$(cd "$UPSTREAM" && find src addons/addon-fit/src addons/addon-web-links/src \
-	-name '*.ts' \
-	! -name '*.test.ts' \
-	! -name '*.integration.ts' \
-	| sort)
-
-# esbuild with per-file emit (no --bundle), reading the upstream tsconfig for
-# paths + experimentalDecorators. --outbase=. anchors the output tree at the
-# upstream repo root so single-dir passes (addons) don't collapse their path.
-
-# Main library: src/ tree against src/browser/tsconfig.json (which declares the
-# "browser/*" + "common/*" path aliases used throughout src/).
+# Main library: upstream src/ tree mirrored as ./src/ at the repo root.
+# tsconfig is browser/ since that's the entry point we publish; its paths
+# (browser/*, common/*) cover all internal imports under src/.
 MAIN_FILES=$(cd "$UPSTREAM" && find src \
 	-name '*.ts' \
 	! -name '*.test.ts' \
 	! -name '*.integration.ts' \
 	| sort)
 (cd "$UPSTREAM" && esbuild $MAIN_FILES \
-	--outdir="../$OUT" \
+	--outdir="$REPO_ROOT" \
 	--outbase=. \
 	--format=esm \
 	--target=es2021 \
@@ -57,33 +46,31 @@ MAIN_FILES=$(cd "$UPSTREAM" && find src \
 	--tsconfig=src/browser/tsconfig.json \
 	--log-level=warning)
 
-# Addons: each has its own tsconfig with a different "browser/*" mapping that
-# points back into the main src tree. Compile separately so esbuild picks up
-# the right tsconfig per subtree.
+# Addons: each has its own tsconfig.  Strip the inner /src/ so the consumer
+# path is addons/<name>/<File>.js, not addons/<name>/src/<File>.js.
 for ADDON in addon-fit addon-web-links; do
-	ADDON_FILES=$(cd "$UPSTREAM" && find "addons/$ADDON/src" -name '*.ts' ! -name '*.test.ts' | sort)
-	(cd "$UPSTREAM" && esbuild $ADDON_FILES \
-		--outdir="../$OUT" \
+	ADDON_DIR="$UPSTREAM/addons/$ADDON/src"
+	ADDON_FILES=$(cd "$ADDON_DIR" && find . -maxdepth 1 -name '*.ts' ! -name '*.test.ts' | sort)
+	(cd "$ADDON_DIR" && esbuild $ADDON_FILES \
+		--outdir="$REPO_ROOT/addons/$ADDON" \
 		--outbase=. \
 		--format=esm \
 		--target=es2021 \
 		--platform=browser \
-		--tsconfig="addons/$ADDON/src/tsconfig.json" \
+		--tsconfig="$REPO_ROOT/$UPSTREAM/addons/$ADDON/src/tsconfig.json" \
 		--log-level=warning)
 done
 
-# Copy non-TS assets.
-mkdir -p "$OUT/css" "$OUT/typings"
-cp "$UPSTREAM/css/xterm.css"          "$OUT/css/"
-cp "$UPSTREAM/typings/xterm.d.ts"     "$OUT/typings/"
-for ADDON in addon-fit addon-web-links; do
-	mkdir -p "$OUT/addons/$ADDON/typings"
-	cp "$UPSTREAM/addons/$ADDON/typings/$ADDON.d.ts" "$OUT/addons/$ADDON/typings/"
-done
-
 # esbuild transpile-only mode leaves tsconfig paths as-written ("common/X",
-# "browser/X"). Rewrite them to relative imports so the output runs under any
+# "browser/X").  Rewrite them to relative imports so the output runs under any
 # loader that doesn't itself resolve tsconfig paths.
 node rewrite-imports.js
 
-echo "built: $(find "$OUT" -name '*.js' | wc -l) .js files under $OUT/"
+# Non-TS assets.
+mkdir -p css typings/addons/addon-fit typings/addons/addon-web-links
+cp "$UPSTREAM/css/xterm.css" css/
+cp "$UPSTREAM/typings/xterm.d.ts" typings/
+cp "$UPSTREAM/addons/addon-fit/typings/addon-fit.d.ts" typings/addons/addon-fit/
+cp "$UPSTREAM/addons/addon-web-links/typings/addon-web-links.d.ts" typings/addons/addon-web-links/
+
+echo "built: $(find src addons -name '*.js' | wc -l) .js files"

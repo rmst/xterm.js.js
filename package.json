@@ -3,15 +3,15 @@
 	"version": "6.0.0",
 	"description": "Pure-JS prebuild of xterm.js + addons. Consumers of @xterm/xterm, @xterm/addon-fit, @xterm/addon-web-links can point at this repo instead of the upstream npm packages to skip TypeScript transform (decorators, namespaces, tsconfig paths) at install time.",
 	"type": "module",
-	"main": "dist/src/browser/public/Terminal.js",
-	"style": "dist/css/xterm.css",
-	"types": "dist/typings/xterm.d.ts",
+	"main": "src/browser/public/Terminal.js",
+	"style": "css/xterm.css",
+	"types": "typings/xterm.d.ts",
 	"exports": {
 		".": {
-			"import": "./dist/src/browser/public/Terminal.js",
-			"types": "./dist/typings/xterm.d.ts"
+			"import": "./src/browser/public/Terminal.js",
+			"types": "./typings/xterm.d.ts"
 		},
-		"./css/xterm.css": "./dist/css/xterm.css"
+		"./css/xterm.css": "./css/xterm.css"
 	},
 	"license": "MIT",
 	"repository": {

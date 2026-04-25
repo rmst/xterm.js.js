@@ -2,7 +2,7 @@
  * Copyright (c) 2017 The xterm.js authors. All rights reserved.
  * @license MIT
  */
-import { ViewportConstants } from "../../../src/browser/shared/Constants.js";
+import { ViewportConstants } from "../../src/browser/shared/Constants.js";
 const MINIMUM_COLS = 2;
 const MINIMUM_ROWS = 1;
 function getWindow(e) {

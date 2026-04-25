@@ -1,27 +1,26 @@
-// Post-process dist/ to rewrite tsconfig `paths` bare specifiers to relative
-// imports. esbuild transpile-only mode (no --bundle) preserves import text
-// as-written, same as tsc. Consumers of plain JS expect resolved paths.
+// Post-process emitted JS to rewrite tsconfig `paths` bare specifiers to
+// relative imports.  esbuild transpile-only mode (no --bundle) preserves
+// import text as-written, same as tsc — consumers of plain JS expect resolved
+// paths.
 //
-// We encode the upstream path aliases directly (they're stable across recent
-// xterm.js versions): anything starting "common/" maps under dist/src/common/;
-// "browser/" under dist/src/browser/; "headless/" under dist/src/headless/.
+// We encode the upstream xterm.js path aliases directly (stable across recent
+// versions): "common/X" → src/common/X, "browser/X" → src/browser/X,
+// "headless/X" → src/headless/X.
 
-import { readFileSync, writeFileSync } from "node:fs"
-import { readdirSync, statSync } from "node:fs"
+import { readFileSync, writeFileSync, readdirSync, statSync } from "node:fs"
 import { join, relative, dirname } from "node:path"
 
-const DIST = "dist"
-
-// Absolute disk roots each alias prefix expands to.
 const ALIAS_ROOTS = {
-	"common/":   `${DIST}/src/common/`,
-	"browser/":  `${DIST}/src/browser/`,
-	"headless/": `${DIST}/src/headless/`,
+	"common/": "src/common/",
+	"browser/": "src/browser/",
+	"headless/": "src/headless/",
 }
 
-// Match static import/export specifiers: `from "X"` and bare `import "X"`.
+// Static import/export specifiers: `from "X"` and bare `import "X"`.
 // esbuild emits double-quoted specifiers.
 const SPEC_RE = /(from\s+|import\s+)"([^"]+)"/g
+
+const ROOTS = ["src", "addons"]
 
 function walk(dir, out = []) {
 	for (const name of readdirSync(dir)) {
@@ -45,7 +44,8 @@ function rewriteSpec(spec, fromFile) {
 
 let rewroteFiles = 0
 let rewroteSpecs = 0
-for (const file of walk(DIST)) {
+const files = ROOTS.flatMap(r => walk(r))
+for (const file of files) {
 	const src = readFileSync(file, "utf8")
 	let changed = false
 	const out = src.replace(SPEC_RE, (match, kw, spec) => {
